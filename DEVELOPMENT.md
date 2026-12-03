@@ -21,6 +21,7 @@ outside developer mode:
 | `-PxpMultiplier=N` | Every drop is worth N times as much |
 | `-PsetXp=N` | Sets your saved XP to N on the first login |
 | `-PresetProgress` | Wipes your saved progress on the first login |
+| `-PgiveFurnishings` | Gives the five drops that unlock furnishings on the first login, marked so the dev panel's **Take them back** removes only those |
 | `-PcelebrateEvery=N` | Replays the 99 celebration every N seconds |
 | `-PrareEvery=N` | Every Nth drop uses the special hitsplat |
 | `-PpreviewSplats=A,B,C` | Each drop shows the next of these sprite IDs, named in chat |

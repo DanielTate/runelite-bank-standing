@@ -52,9 +52,11 @@ import javax.swing.border.EmptyBorder;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
+import net.runelite.client.ui.components.colorpicker.ColorPickerManager;
 import net.runelite.client.util.LinkBrowser;
 import nz.tate.bankstanding.core.BankOfTheDay;
 import nz.tate.bankstanding.core.Experience;
+import nz.tate.bankstanding.core.Furnishings;
 import nz.tate.bankstanding.core.StatsView;
 
 /**
@@ -68,7 +70,7 @@ class BankStandingPanel extends PluginPanel
 	private static final String CREDITS = "Thanks to the MERC clan, Shalli, FkXP, someusert8, Cnorthor, Zerek, Dennis and "
 		+ "Hochep, and to WyattSociety and GarlikStixx on Twitch.";
 	/** Must match runelite-plugin.properties; a test checks it does. */
-	static final String VERSION = "1.10";
+	static final String VERSION = "1.11";
 	static final String CHANGELOG_URL = "https://github.com/DanielTate/runelite-bank-standing/blob/main/CHANGELOG.md";
 
 	private static final Color CARD = ColorScheme.DARKER_GRAY_COLOR;
@@ -138,6 +140,16 @@ class BankStandingPanel extends PluginPanel
 	private final JLabel moreBanks = new PanelGraphs.AccentLabel("", SwingConstants.CENTER);
 	private boolean allBanks;
 	private java.util.List<StatsView.BankRow> banks = java.util.Collections.emptyList();
+	private final FurnishingsCard furnishings;
+	private final PetsCard pets;
+	private final JLabel petsCount = muted("");
+	private final JPanel petsCard;
+	/** The cards folded down to their heading, by heading, and who saves that. */
+	private final java.util.Set<String> folded = new java.util.TreeSet<>();
+	private final Consumer<java.util.Set<String>> onFolded;
+	/** Each card's heading, so the picture can leave folded ones out. */
+	private final java.util.Map<JComponent, String> cardHeadings = new java.util.HashMap<>();
+	private final JPanel furnishingsCard;
 
 	/**
 	 * {@code changelogUnseen} is whether this version's changelog hasn't been opened yet;
@@ -146,8 +158,18 @@ class BankStandingPanel extends PluginPanel
 	 */
 	BankStandingPanel(Icons icons, Runnable onCapeEmote, Runnable onCollectionLog, Runnable onSkillGuide,
 		boolean skillTileShown, Consumer<Boolean> onShowSkillTile, boolean changelogUnseen, Runnable onChangelogSeen,
-		Runnable onResetSession, Consumer<BufferedImage> onShareImage)
+		Runnable onResetSession, Consumer<Consumer<Furnishings.Saved>> furnish, ColorPickerManager colorPicker,
+		java.util.Set<String> folded, Consumer<java.util.Set<String>> onFolded,
+		java.util.function.BiFunction<Integer, Integer, java.awt.Image> itemIcons, Consumer<String> onTogglePet,
+		Consumer<BufferedImage> onShareImage)
 	{
+		this.folded.addAll(folded);
+		this.onFolded = onFolded;
+		pets = new PetsCard(itemIcons, onTogglePet);
+		petsCount.setFont(FontManager.getRunescapeSmallFont());
+		petsCard = card("Pets", petsCount, pets, null);
+		furnishings = new FurnishingsCard(furnish, colorPicker);
+		furnishingsCard = card("Furnishings", furnishings.status(), furnishings, null);
 		this.onShareImage = onShareImage;
 		setLayout(new BorderLayout(0, GAP));
 		setBorder(new EmptyBorder(10, 10, 10, 10));
@@ -327,6 +349,8 @@ class BankStandingPanel extends PluginPanel
 		sections.add(recordsCard);
 		sections.add(wastedCard);
 		sections.add(banksCard);
+		sections.add(petsCard);
+		sections.add(furnishingsCard);
 		add(sections, BorderLayout.NORTH);
 
 		// A text area, not a label: it wraps by the width the text really draws at.
@@ -376,7 +400,7 @@ class BankStandingPanel extends PluginPanel
 		java.util.List<JComponent> shown = new java.util.ArrayList<>();
 		for (JComponent part : pictured)
 		{
-			if (part.isVisible() && part.getHeight() > 0)
+			if (part.isVisible() && part.getHeight() > 0 && !folded.contains(cardHeadings.get(part)))
 			{
 				shown.add(part);
 				width = Math.max(width, part.getWidth());
@@ -443,9 +467,40 @@ class BankStandingPanel extends PluginPanel
 		daysCard.setVisible(false);
 		recordsCard.setVisible(false);
 		banksCard.setVisible(false);
+		furnishingsCard.setVisible(false);
+		petsCard.setVisible(false);
 		bankRows.removeAll();
 		revalidate();
 		repaint();
+	}
+
+	/** Your pets, found or not. */
+	void showPets(java.util.List<PetsCard.Pet> shown)
+	{
+		if (!status.isVisible() || title.isVisible())
+		{
+			pets.show(shown);
+			petsCount.setText(pets.summary());
+			if (!petsCard.isVisible())
+			{
+				petsCard.setVisible(true);
+				revalidate();
+			}
+		}
+	}
+
+	/** Your furnishings: hidden until there's something to choose. */
+	void showFurnishings(FurnishingsCard.View view)
+	{
+		if (!status.isVisible() || title.isVisible())
+		{
+			boolean show = furnishings.show(view);
+			if (show != furnishingsCard.isVisible())
+			{
+				furnishingsCard.setVisible(show);
+				revalidate();
+			}
+		}
 	}
 
 	void show(StatsView view)
@@ -528,7 +583,7 @@ class BankStandingPanel extends PluginPanel
 		{
 			bankRows.add(bankRow(banks.get(i), i > 0));
 		}
-		moreBanks.setVisible(banks.size() > TOP_BANKS);
+		moreBanks.setVisible(banks.size() > TOP_BANKS && !folded.contains("Banks"));
 		moreBanks.setText(allBanks ? "Show top " + TOP_BANKS + " \u25B4" : "Show all " + banks.size() + " banks \u25BE");
 		bankRows.revalidate();
 		bankRows.repaint();
@@ -708,14 +763,28 @@ class BankStandingPanel extends PluginPanel
 		return label;
 	}
 
-	/** A section: a darker box with a heading (and something on the right of it), a body, and an optional footer. */
-	private static JPanel card(String heading, JComponent accessory, JComponent body, JComponent footer)
+	/**
+	 * A section: a darker box with a heading (and something on the right of it), a body, and an
+	 * optional footer. Clicking the heading folds the card down to it, or opens it again; the
+	 * thing on the right stays, so a folded card still says something.
+	 */
+	private JPanel card(String heading, JComponent accessory, JComponent body, JComponent footer)
 	{
 		JPanel card = new PanelGraphs.Rounded(new BorderLayout(0, GAP), CARD, CARD_EDGE, false);
 		card.setBorder(new EmptyBorder(GAP + 1, GAP + 1, GAP + 1, GAP + 1));
+		Fold arrow = new Fold();
+		JPanel title = new JPanel();
+		title.setLayout(new BoxLayout(title, BoxLayout.X_AXIS));
+		title.setOpaque(false);
+		JLabel name = heading(heading);
+		name.setAlignmentY(CENTER_ALIGNMENT);
+		arrow.setAlignmentY(CENTER_ALIGNMENT);
+		title.add(name);
+		title.add(javax.swing.Box.createHorizontalStrut(5));
+		title.add(arrow);
 		JPanel top = new JPanel(new BorderLayout(GAP, 0));
 		top.setOpaque(false);
-		top.add(heading(heading), BorderLayout.WEST);
+		top.add(title, BorderLayout.WEST);
 		if (accessory != null)
 		{
 			top.add(accessory, BorderLayout.EAST);
@@ -726,7 +795,66 @@ class BankStandingPanel extends PluginPanel
 		{
 			card.add(footer, BorderLayout.SOUTH);
 		}
+		cardHeadings.put(card, heading);
+		Runnable apply = () ->
+		{
+			boolean shut = folded.contains(heading);
+			arrow.folded = shut;
+			arrow.repaint();
+			body.setVisible(!shut);
+			// The heading font leaves room below its letters, so a folded card trims its bottom edge to look even.
+			card.setBorder(new EmptyBorder(GAP + 1, GAP + 1, shut ? GAP - 4 : GAP + 1, GAP + 1));
+			if (footer != null)
+			{
+				// "Show all banks" only shows when there are more banks than the top few.
+				footer.setVisible(!shut && (footer != moreBanks || banks.size() > TOP_BANKS));
+			}
+			title.setToolTipText(shut ? "Open " + heading : "Fold " + heading + " away");
+		};
+		apply.run();
+		title.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		title.addMouseListener(new MouseAdapter()
+		{
+			@Override
+			public void mouseClicked(MouseEvent e)
+			{
+				if (!folded.remove(heading))
+				{
+					folded.add(heading);
+				}
+				apply.run();
+				onFolded.accept(new java.util.TreeSet<>(folded));
+				revalidate();
+				repaint();
+			}
+		});
 		return card;
+	}
+
+	/** The little arrow beside a card's heading: down when open, right when folded. */
+	private static final class Fold extends JComponent
+	{
+		boolean folded;
+
+		Fold()
+		{
+			setPreferredSize(new Dimension(8, 14));
+		}
+
+		@Override
+		protected void paintComponent(java.awt.Graphics g)
+		{
+			java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+			g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+			g2.setColor(ColorScheme.LIGHT_GRAY_COLOR.darker());
+			int cx = getWidth() / 2;
+			int cy = getHeight() / 2;
+			java.awt.Polygon arrow = folded
+				? new java.awt.Polygon(new int[]{cx - 2, cx + 2, cx - 2}, new int[]{cy - 4, cy, cy + 4}, 3)
+				: new java.awt.Polygon(new int[]{cx - 4, cx + 4, cx}, new int[]{cy - 2, cy - 2, cy + 2}, 3);
+			g2.fill(arrow);
+			g2.dispose();
+		}
 	}
 
 	/** Name on the left, value on the right; the name gives way first if space runs out. */

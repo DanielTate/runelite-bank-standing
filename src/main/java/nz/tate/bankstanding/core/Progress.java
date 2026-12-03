@@ -63,6 +63,8 @@ public final class Progress
 	public long rolls;
 	/** Pets put away from the collection log, by drop key, so they don't come out while you stand. */
 	public Set<String> hiddenPets = new TreeSet<>();
+	/** Which rug and seat you use, your looks and where they're pinned. */
+	public Furnishings.Saved furnishings = new Furnishings.Saved();
 
 	/** {@link Moments} by key, with when each first happened. */
 	public Map<String, Long> moments = new LinkedHashMap<>();
@@ -86,6 +88,17 @@ public final class Progress
 	public long loggedInTicks;
 	public long standingTicksLoggedIn;
 	public double xpWasted;
+
+	/** The furnishings, filled in for a save from before they existed. */
+	public Furnishings.Saved furnishings()
+	{
+		if (furnishings == null)
+		{
+			furnishings = new Furnishings.Saved();
+		}
+		furnishings.tidy();
+		return furnishings;
+	}
 
 	public int level()
 	{

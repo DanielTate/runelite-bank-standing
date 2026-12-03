@@ -204,6 +204,9 @@ class DevPanel extends PluginPanel
 			button("Test popup", plugin::devTestPopup),
 			button("Open log", plugin::openCollectionLog),
 			button("Reset log", plugin::devResetCollection)));
+		body.add(buttons(
+			button("Give furnishing drops", plugin::devGiveFurnishings),
+			button("Take them back", plugin::devTakeFurnishings)));
 		JCheckBox pet = new JCheckBox("Show the pets without owning them", dev.previewPet);
 		pet.setOpaque(false);
 		pet.addActionListener(e -> plugin.devPreviewPet(pet.isSelected()));

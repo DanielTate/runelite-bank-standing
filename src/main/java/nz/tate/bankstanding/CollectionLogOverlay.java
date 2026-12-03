@@ -681,6 +681,11 @@ class CollectionLogOverlay extends GameWindow
 					{
 						detail += "</br>Only drops at the Fractured Archive";
 					}
+					if (drop.unlocks != null)
+					{
+						detail += "</br>Unlocks " + drop.unlocks + (drop.fromLevel > 1 && obtained == null
+							? "</br>Drops from level " + drop.fromLevel : "");
+					}
 					boolean away = progress.hiddenPets.contains(drop.key);
 					if (drop.pet && obtained != null)
 					{

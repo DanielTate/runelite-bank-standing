@@ -185,4 +185,26 @@ public class ChatCommandsTest
 		f.progress.xpWasted = 1_284_000.7;
 		assertEquals("XP wasted: 1,284,000 (67% of my time not bank standing)", ChatCommands.answer("!bs wasted", f));
 	}
+
+	@Test
+	public void setupShowsTheFurnishingsAndFitsInChat()
+	{
+		ChatCommands.Facts f = facts();
+		assertEquals("Setup: nothing yet, my first rug comes at level 10", ChatCommands.answer("!bs setup", f));
+
+		Progress p = f.progress;
+		p.xp = Experience.xpForLevel(99);
+		for (String key : Furnishings.DROPS)
+		{
+			CollectionLog.collect(p, CollectionLog.find(key), 1);
+		}
+		p.furnishings().look(0).rug = "RED";
+		p.furnishings().look(0).dye = 0x20c0b0;
+		p.furnishings().look(0).seat = "CRYSTAL";
+		assertEquals("Setup: Red carpet (dyed teal), gold crystal throne, riches, sparkles, golden bankers; unlocks 5/5: "
+			+ "Bank dye, Bank crystal, Gold leaf, Golden booth key, Midas ledger", ChatCommands.answer("!bs setup", f));
+		String shared = ChatCommands.shared("!bs setup", f);
+		assertTrue(shared.length() <= ChatCommands.MAX_MESSAGE);
+		assertEquals("!bs - Setup: Red carpet (dyed teal), gold crystal throne; unlocks 5/5", shared);
+	}
 }

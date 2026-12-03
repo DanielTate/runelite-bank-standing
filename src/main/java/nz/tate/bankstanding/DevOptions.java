@@ -40,6 +40,8 @@ class DevOptions
 	int xpMultiplier;
 	/** {@code -PsetXp=N}: the saved XP is set to N on the first login. */
 	final Integer setXp;
+	/** {@code -PgiveFurnishings}: the four drops that unlock furnishings are given on the first login. */
+	final boolean giveFurnishings;
 	/** {@code -PresetProgress}: the save is wiped on the first login. */
 	final boolean resetProgress;
 	/** {@code -PrareEvery=N}: every Nth drop shows the special splat. */
@@ -67,6 +69,7 @@ class DevOptions
 		xpMultiplier = developerMode ? Math.max(1, Integer.getInteger("bankstanding.xpMultiplier", 1)) : 1;
 		setXp = developerMode ? Integer.getInteger("bankstanding.setXp") : null;
 		resetProgress = developerMode && Boolean.getBoolean("bankstanding.resetProgress");
+		giveFurnishings = developerMode && Boolean.getBoolean("bankstanding.giveFurnishings");
 		rareEvery = developerMode ? Integer.getInteger("bankstanding.rareEvery", 0) : 0;
 		celebrateEvery = developerMode ? Integer.getInteger("bankstanding.celebrateEvery", 0) : 0;
 		previewSplats = developerMode ? ids(System.getProperty("bankstanding.previewSplats", "")) : new int[0];

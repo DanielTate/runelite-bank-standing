@@ -25,13 +25,19 @@
 package nz.tate.bankstanding;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.AnimationController;
 import net.runelite.api.Client;
 import net.runelite.api.ItemComposition;
+import net.runelite.api.JagexColor;
 import net.runelite.api.ModelData;
 import net.runelite.api.NPC;
 import net.runelite.api.NPCComposition;
@@ -41,6 +47,7 @@ import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.AnimationID;
+import nz.tate.bankstanding.core.Furnishings;
 import nz.tate.bankstanding.core.Moments;
 import nz.tate.bankstanding.core.Unlocks;
 
@@ -49,6 +56,7 @@ import nz.tate.bankstanding.core.Unlocks;
  * talking to you, and the cape emote. All of it is drawn in this client only; nothing is sent
  * to the server and nobody else sees it. Runs on the client thread.
  */
+@Slf4j
 @Singleton
 class StandCosmetics
 {
@@ -66,12 +74,23 @@ class StandCosmetics
 	private static final short BLUE_BODY = (short) 46249;
 	private static final short BLUE_TRIM = (short) 47378;
 	private static final short GOLD_BODY = 9000;
-	private static final short GOLD_TRIM = 8666;
+	private static final int GILD_HUE = 7;
+	private static final int GILD_SATURATION = 6;
 
 	private static final int STOOL_MODEL = 10089;
 	private static final int STOOL_SIT = AnimationID.CHAIR_SIT_READY_STOOL_1;
 	private static final int THRONE_MODEL = 12594;
 	private static final int THRONE_SIT = AnimationID.CHAIR_SIT_READY_THRONE_4;
+	/** The Construction crystal throne (object 13670), from the Bank crystal drop. */
+	private static final int CRYSTAL_MODEL = 12590;
+	private static final int CRYSTAL_SIT = AnimationID.CHAIR_SIT_READY_THRONE_6;
+
+	/** The Golden booth key's sparkle: the Tombs of Amascut chest sparkles (spotanim 4406), looping over you. */
+	private static final int SPARKLE_MODEL = 62367;
+	private static final int SPARKLE_ANIMATION = 15104;
+	private static final int SPARKLE_SCALE = 160;
+	/** How high over the ground the sparkles hang: just above your head, sitting or standing. */
+	private static final int SPARKLE_HEIGHT = 190;
 
 	/** At 99 the gold carpet comes with riches: coin piles on its corners and gold bars at the front and back. */
 	private static final int COIN_PILE = 1004;
@@ -127,7 +146,14 @@ class StandCosmetics
 	private final Random random = new Random();
 
 	private final List<RuneLiteObject> rugPieces = new ArrayList<>();
-	private Unlocks.Rug rugShown = Unlocks.Rug.NONE;
+	/** The rug laid out, with its colour and extras; null for none. */
+	private Furnishings.Shown rugShown;
+	private RuneLiteObject sparkle;
+	private boolean sparkleOn;
+	/** The bankers near you in gold, standing in for the real ones, which aren't drawn meanwhile. */
+	private final Map<NPC, RuneLiteObject> goldBankers = new HashMap<>();
+	/** Each kind of banker's gold model, by NPC id. */
+	private final Map<Integer, ModelData> goldModels = new HashMap<>();
 	private RuneLiteObject seatObject;
 	private final List<RuneLiteObject> riches = new ArrayList<>();
 	private final TeaDelivery teaDelivery;
@@ -135,6 +161,7 @@ class StandCosmetics
 	/** Whether tea has come this stand: one cup a stand. */
 	private boolean teaServed;
 	private Unlocks.Seat seatShown = Unlocks.Seat.NONE;
+	private boolean seatGilded;
 	private int sitAnimation = -1;
 	private int standingIdlePose = -1;
 	private boolean wasStanding;
@@ -152,11 +179,11 @@ class StandCosmetics
 	}
 
 	/**
-	 * Called every game tick with whether a stand is under way, what's switched on, the bank
-	 * you're at and the banks you've stood at.
+	 * Called every game tick with whether a stand is under way, what's switched on, the
+	 * furnishings to lay out, the bank you're at and the banks you've stood at.
 	 */
-	void tick(boolean standing, int level, BankStandingConfig config, boolean moneybag, boolean rat, boolean butterfly,
-		String bankKey, Set<String> visited)
+	void tick(boolean standing, int level, BankStandingConfig config, Furnishings.Shown furnishings,
+		boolean moneybag, boolean rat, boolean butterfly, String bankKey, Set<String> visited)
 	{
 		Player player = client.getLocalPlayer();
 		if (player == null || !standing || !onLand(player))
@@ -168,16 +195,22 @@ class StandCosmetics
 		boolean started = !wasStanding;
 		wasStanding = true;
 
-		Unlocks.Rug rug = config.showRug() ? Unlocks.rug(level) : Unlocks.Rug.NONE;
-		Unlocks.Seat seat = config.showSeat() ? Unlocks.seat(level) : Unlocks.Seat.NONE;
-		if (started || rug != rugShown)
+		Furnishings.Shown rug = config.showRug() && furnishings.rug != Unlocks.Rug.NONE ? furnishings : null;
+		Unlocks.Seat seat = config.showSeat() ? furnishings.seat : Unlocks.Seat.NONE;
+		if (started || (rug == null ? rugShown != null : !rug.sameRug(rugShown)))
 		{
 			placeRug(player, rug);
 		}
-		if (started || seat != seatShown)
+		boolean gilded = furnishings.gildedSeat;
+		if (started || seat != seatShown || gilded != seatGilded)
 		{
-			placeSeat(player, seat);
+			placeSeat(player, seat, gilded);
 		}
+		if (started || furnishings.goldenBooth != sparkleOn)
+		{
+			placeSparkle(player, furnishings.goldenBooth);
+		}
+		gildBankers(player, furnishings.goldenBankers);
 		keepSitting(player);
 		pets.tick(player, moneybag, rat, butterfly);
 
@@ -207,7 +240,9 @@ class StandCosmetics
 	{
 		wasStanding = false;
 		removeRug();
-		rugShown = Unlocks.Rug.NONE;
+		rugShown = null;
+		placeSparkle(null, false);
+		gildBankers(null, false);
 		if (seatObject != null)
 		{
 			seatObject.setActive(false);
@@ -278,14 +313,15 @@ class StandCosmetics
 		return view != null && view.isTopLevel();
 	}
 
-	private void placeRug(Player player, Unlocks.Rug rug)
+	private void placeRug(Player player, Furnishings.Shown shown)
 	{
 		removeRug();
-		rugShown = rug;
-		if (rug == Unlocks.Rug.NONE)
+		rugShown = shown;
+		if (shown == null)
 		{
 			return;
 		}
+		Unlocks.Rug rug = shown.rug;
 		int[] pieces = rug == Unlocks.Rug.WORN ? WORN_RUG : RUG;
 		for (int dx = -1; dx <= 1; dx++)
 		{
@@ -296,7 +332,7 @@ class StandCosmetics
 				if (base == null)
 				{
 					removeRug();
-					rugShown = Unlocks.Rug.NONE;
+					rugShown = null;
 					return;
 				}
 				ModelData piece = base.cloneColors();
@@ -310,8 +346,10 @@ class StandCosmetics
 				}
 				else if (rug == Unlocks.Rug.GOLD)
 				{
-					piece.recolor(RUG_BODY, GOLD_BODY).recolor(RUG_TRIM, GOLD_TRIM);
+					// Its trim stays the standard one: bright gold trim comes from the Gold leaf drop.
+					piece.recolor(RUG_BODY, GOLD_BODY);
 				}
+				furnish(piece, rug, shown);
 				int turns = edges == 0 ? 0 : turnsToFaceMiddle(base, dx, dy);
 				RuneLiteObject object = spawn(player, piece, dx, dy, turns * 512);
 				if (object != null)
@@ -320,10 +358,80 @@ class StandCosmetics
 				}
 			}
 		}
-		if (rug == Unlocks.Rug.GOLD)
+		if (shown.riches)
 		{
 			placeRiches(player);
 		}
+	}
+
+	/**
+	 * The Bank dye and gold leaf, on a rug piece already in its rug's colours: the body is
+	 * dyed and the trim turned gold. The worn rug's own pieces have their own body and trim
+	 * colours, so each is swapped wherever it appears.
+	 */
+	private static void furnish(ModelData piece, Unlocks.Rug rug, Furnishings.Shown shown)
+	{
+		short[] bodies;
+		short[] trims;
+		switch (rug)
+		{
+			case WORN:
+				bodies = new short[]{WORN_BODY};
+				trims = new short[]{WORN_TRIM};
+				break;
+			case BLUE:
+				bodies = new short[]{BLUE_BODY};
+				trims = new short[]{BLUE_TRIM};
+				break;
+			case GOLD:
+				bodies = new short[]{GOLD_BODY};
+				trims = new short[]{RUG_TRIM};
+				break;
+			default:
+				bodies = new short[]{RUG_BODY};
+				trims = new short[]{RUG_TRIM};
+				break;
+		}
+		if (shown.dye != Furnishings.NO_DYE)
+		{
+			short dye = JagexColor.rgbToHSL(shown.dye, 1.0);
+			for (short body : bodies)
+			{
+				piece.recolor(body, dye);
+			}
+		}
+	}
+
+	/** The Golden booth key's sparkle, looping just over your head; false takes it away. */
+	private void placeSparkle(Player player, boolean on)
+	{
+		if (sparkle != null)
+		{
+			sparkle.setActive(false);
+			sparkle = null;
+		}
+		sparkleOn = on;
+		if (player == null || !on)
+		{
+			return;
+		}
+		ModelData model = client.loadModelData(SPARKLE_MODEL);
+		LocalPoint you = player.getLocalLocation();
+		if (model == null || you == null)
+		{
+			return;
+		}
+		RuneLiteObject object = client.createRuneLiteObject();
+		object.setModel(model.cloneVertices().scale(SPARKLE_SCALE, SPARKLE_SCALE, SPARKLE_SCALE)
+			.light(64 + 30, 768 + 30 * 5, -50, -10, -50));
+		// Looped the way the pets are, through a controller.
+		AnimationController controller = new AnimationController(client, client.loadAnimation(SPARKLE_ANIMATION));
+		controller.setOnFinished(AnimationController::loop);
+		object.setAnimationController(controller);
+		object.setLocation(you, player.getWorldLocation().getPlane());
+		object.setZ(object.getZ() - SPARKLE_HEIGHT);
+		object.setActive(true);
+		sparkle = object;
 	}
 
 	/** Coin piles on the gold carpet's corners and gold bars front and back: you've made it. */
@@ -411,8 +519,9 @@ class StandCosmetics
 		return n == 0 ? new double[]{0, 0} : new double[]{x / n, z / n};
 	}
 
-	private void placeSeat(Player player, Unlocks.Seat seat)
+	private void placeSeat(Player player, Unlocks.Seat seat, boolean gilded)
 	{
+		seatGilded = gilded;
 		if (seatObject != null)
 		{
 			seatObject.setActive(false);
@@ -424,14 +533,129 @@ class StandCosmetics
 		{
 			return;
 		}
-		ModelData model = client.loadModelData(seat == Unlocks.Seat.THRONE ? THRONE_MODEL : STOOL_MODEL);
+		ModelData model = client.loadModelData(seat == Unlocks.Seat.CRYSTAL ? CRYSTAL_MODEL
+			: seat == Unlocks.Seat.THRONE ? THRONE_MODEL : STOOL_MODEL);
 		if (model == null)
 		{
 			seatShown = Unlocks.Seat.NONE;
 			return;
 		}
-		seatObject = spawn(player, model, 0, 0, player.getOrientation());
-		sitAnimation = seat == Unlocks.Seat.THRONE ? THRONE_SIT : STOOL_SIT;
+		seatObject = spawn(player, gilded ? gild(model) : model, 0, 0, player.getOrientation());
+		sitAnimation = seat == Unlocks.Seat.CRYSTAL ? CRYSTAL_SIT : seat == Unlocks.Seat.THRONE ? THRONE_SIT : STOOL_SIT;
+	}
+
+	/** Whether this NPC is a banker shown in gold, so the real one shouldn't be drawn. Client thread. */
+	boolean hidesBanker(NPC npc)
+	{
+		return goldBankers.containsKey(npc);
+	}
+
+	/**
+	 * The Midas ledger: every banker within talking distance swapped for a gold copy, which
+	 * stands where they stand, faces where they face and idles like them. Off, or for a banker
+	 * who walks off, the real one comes back.
+	 */
+	private void gildBankers(Player player, boolean on)
+	{
+		Set<NPC> near = new HashSet<>();
+		if (on && player != null)
+		{
+			WorldPoint here = player.getWorldLocation();
+			for (NPC npc : client.getTopLevelWorldView().npcs())
+			{
+				NPCComposition composition = npc.getTransformedComposition();
+				if (composition != null && hasBankAction(composition.getActions())
+					&& npc.getWorldLocation().distanceTo2D(here) <= BANKER_TILES)
+				{
+					near.add(npc);
+				}
+			}
+		}
+		goldBankers.entrySet().removeIf(entry ->
+		{
+			if (near.contains(entry.getKey()))
+			{
+				return false;
+			}
+			entry.getValue().setActive(false);
+			return true;
+		});
+		for (NPC npc : near)
+		{
+			RuneLiteObject gold = goldBankers.get(npc);
+			if (gold == null)
+			{
+				NPCComposition composition = npc.getTransformedComposition();
+				ModelData model = goldModels.computeIfAbsent(composition.getId(), id -> goldModel(composition));
+				if (model == null)
+				{
+					continue;
+				}
+				gold = client.createRuneLiteObject();
+				gold.setModel(model.light(64, 850, -30, -50, -30));
+				int idle = npc.getIdlePoseAnimation();
+				if (idle != -1)
+				{
+					AnimationController controller = new AnimationController(client, client.loadAnimation(idle));
+					controller.setOnFinished(AnimationController::loop);
+					gold.setAnimationController(controller);
+				}
+				gold.setActive(true);
+				goldBankers.put(npc, gold);
+			}
+			LocalPoint at = npc.getLocalLocation();
+			if (at != null)
+			{
+				gold.setLocation(at, npc.getWorldLocation().getPlane());
+			}
+			gold.setOrientation(npc.getCurrentOrientation());
+		}
+	}
+
+	/** A banker's model, in gold leaf. Null if it can't be loaded. */
+	private ModelData goldModel(NPCComposition composition)
+	{
+		int[] ids = composition.getModels();
+		if (ids == null || ids.length == 0)
+		{
+			return null;
+		}
+		ModelData[] parts = new ModelData[ids.length];
+		for (int i = 0; i < ids.length; i++)
+		{
+			parts[i] = client.loadModelData(ids[i]);
+			if (parts[i] == null)
+			{
+				return null;
+			}
+		}
+		ModelData model = client.mergeModels(parts);
+		int width = composition.getWidthScale();
+		int height = composition.getHeightScale();
+		if (width != 128 || height != 128)
+		{
+			model = model.cloneVertices().scale(width, height, width);
+		}
+		return gild(model);
+	}
+
+	/** The seat in gold leaf: every colour turned gold, keeping its light and shade. */
+	private static ModelData gild(ModelData model)
+	{
+		ModelData gilded = model.cloneColors();
+		java.util.Set<Short> colours = new java.util.HashSet<>();
+		for (short colour : gilded.getFaceColors())
+		{
+			colours.add(colour);
+		}
+		for (short colour : colours)
+		{
+			int luminance = JagexColor.unpackLuminance(colour);
+			// Gold: the hue and saturation of the gold carpet, a little brighter so it shines.
+			int lifted = Math.min(JagexColor.LUMINANCE_MAX, 20 + luminance * 9 / 10);
+			gilded.recolor(colour, JagexColor.packHSL(GILD_HUE, GILD_SATURATION, lifted));
+		}
+		return gilded;
 	}
 
 	/** The game can reset your idle pose at any time, so the sitting pose is put back every tick. */

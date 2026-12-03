@@ -87,6 +87,7 @@ import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.callback.Hooks;
 import net.runelite.client.chat.ChatCommandManager;
 import net.runelite.client.chat.ChatMessageBuilder;
 import net.runelite.client.chat.ChatMessageManager;
@@ -101,6 +102,7 @@ import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.ui.components.colorpicker.ColorPickerManager;
 import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.util.ImageCapture;
 import net.runelite.client.util.ImageUploadStyle;
@@ -115,6 +117,7 @@ import nz.tate.bankstanding.core.DailyStreak;
 import nz.tate.bankstanding.core.Emote;
 import nz.tate.bankstanding.core.Companions;
 import nz.tate.bankstanding.core.Experience;
+import nz.tate.bankstanding.core.Furnishings;
 import nz.tate.bankstanding.core.GearSets;
 import nz.tate.bankstanding.core.Keywords;
 import nz.tate.bankstanding.core.Moments;
@@ -186,8 +189,23 @@ public class BankStandingPlugin extends Plugin
 	@Inject
 	private ConfigManager configManager;
 
+	@Inject
+	private ColorPickerManager colorPickerManager;
+
+	@Inject
+	private Hooks hooks;
+
+	@Inject
+	private GuideArt guideArt;
+
+	/** Leaves out the real bankers while their gold copies stand in for them (the Midas ledger). */
+	private final Hooks.RenderableDrawListener hideGildedBankers =
+		(renderable, ui) -> !(renderable instanceof NPC) || !cosmetics.hidesBanker((NPC) renderable);
+
 	/** The version whose changelog was last opened from the side panel. */
 	private static final String CHANGELOG_SEEN = "changelogSeen";
+	/** The side panel cards folded down to their heading, by heading, comma separated. */
+	private static final String FOLDED_CARDS = "foldedCards";
 
 	@Inject
 	private MouseManager mouseManager;
@@ -314,6 +332,7 @@ public class BankStandingPlugin extends Plugin
 	protected void startUp()
 	{
 		tracker.reset();
+		hooks.registerRenderableDrawListener(hideGildedBankers);
 		if (config.showSkillTile())
 		{
 			overlayManager.add(skillTileOverlay);
@@ -357,6 +376,10 @@ public class BankStandingPlugin extends Plugin
 			!BankStandingPanel.VERSION.equals(configManager.getConfiguration(BankStandingConfig.GROUP, CHANGELOG_SEEN)),
 			() -> configManager.setConfiguration(BankStandingConfig.GROUP, CHANGELOG_SEEN, BankStandingPanel.VERSION),
 			this::resetSession,
+			this::furnish, colorPickerManager,
+			foldedCards(), folded -> configManager.setConfiguration(BankStandingConfig.GROUP, FOLDED_CARDS,
+				String.join(",", folded)),
+			guideArt::itemIcon, this::togglePet,
 			image -> imageCapture.takeScreenshot(image, "Bank Standing", "Bank Standing", true, ImageUploadStyle.CLIPBOARD));
 		navButton = NavigationButton.builder()
 			.tooltip("Bank Standing")
@@ -399,6 +422,7 @@ public class BankStandingPlugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
+		hooks.unregisterRenderableDrawListener(hideGildedBankers);
 		// Progress belongs to the client thread, so it's saved and dropped there.
 		clientThread.invoke(() ->
 		{
@@ -981,7 +1005,14 @@ public class BankStandingPlugin extends Plugin
 		boolean rat = config.showPet() && (CollectionLog.petOut(progress, CollectionLog.RAT) || dev.previewPet);
 		boolean butterfly = config.showPet() && (CollectionLog.petOut(progress, CollectionLog.BUTTERFLY) || dev.previewPet);
 		WorldPoint here = mapLocation(player);
-		cosmetics.tick(standing, currentLevel, config, moneybag, rat, butterfly, BankNames.keyFor(here.getX(), here.getY()),
+		String hereKey = BankNames.keyFor(here.getX(), here.getY());
+		if (tracker.isStanding() && !hereKey.equals(furnishingsBank))
+		{
+			furnishingsBank = hereKey;
+			refreshFurnishings();
+		}
+		Furnishings.Shown furnishings = Furnishings.shown(progress.furnishings(), Furnishings.Owned.of(progress), hereKey);
+		cosmetics.tick(standing, currentLevel, config, furnishings, moneybag, rat, butterfly, hereKey,
 			progress.banks.keySet());
 		if (dev.previewCape
 			|| config.showCape() && currentLevel >= Experience.MAX_LEVEL && standing)
@@ -1050,7 +1081,7 @@ public class BankStandingPlugin extends Plugin
 			}
 			Moments.outfitsWorn(progress, today(), outfits, System.currentTimeMillis(), changed);
 			announce(Collections.emptySet(), changed);
-			CollectionLog.Drop found = CollectionLog.roll(collectionRandom, today(), bankKey);
+			CollectionLog.Drop found = CollectionLog.roll(collectionRandom, today(), bankKey, level);
 			if (found != null)
 			{
 				obtain(found);
@@ -1097,6 +1128,27 @@ public class BankStandingPlugin extends Plugin
 		collectionLogOverlay.open();
 	}
 
+	/** The side panel cards you've folded, from the config. */
+	private java.util.Set<String> foldedCards()
+	{
+		String saved = configManager.getConfiguration(BankStandingConfig.GROUP, FOLDED_CARDS);
+		java.util.Set<String> folded = new java.util.TreeSet<>();
+		if (saved != null)
+		{
+			for (String heading : saved.split(","))
+			{
+				if (!heading.trim().isEmpty())
+				{
+					folded.add(heading.trim());
+				}
+			}
+		}
+		return folded;
+	}
+
+	/** The bank whose pin the Furnishings card shows: where you're standing, or were last. */
+	private String furnishingsBank;
+
 	/** Puts a pet away, or brings it back out, from its slot in the collection log. */
 	void togglePet(String key)
 	{
@@ -1112,6 +1164,7 @@ public class BankStandingPlugin extends Plugin
 			}
 			dirty = true;
 			save();
+			refreshFurnishings();
 		});
 	}
 
@@ -1143,6 +1196,12 @@ public class BankStandingPlugin extends Plugin
 		if (CollectionLog.collect(progress, drop, System.currentTimeMillis()))
 		{
 			collected("New item: ", drop.name, drop.icon, drop.gold);
+			if (drop.unlocks != null)
+			{
+				chat("Your " + drop.name + " unlocks " + drop.unlocks + ". Find it under <col=ef1020>Furnishings</col>"
+					+ " in the Bank Standing side panel.");
+			}
+			refreshFurnishings();
 		}
 		else if (drop.pet)
 		{
@@ -1613,6 +1672,55 @@ public class BankStandingPlugin extends Plugin
 		view.showXpWasted = config.showXpWasted();
 		BankStandingPanel shown = panel;
 		SwingUtilities.invokeLater(() -> shown.show(view));
+		refreshFurnishings();
+	}
+
+	/** Hands the side panel's Furnishings card what you own and your looks. Client thread. */
+	private void refreshFurnishings()
+	{
+		if (progress == null)
+		{
+			return;
+		}
+		Furnishings.Owned owned = Furnishings.Owned.of(progress);
+		Furnishings.Saved saved = progress.furnishings();
+		String bank = tracker.isStanding() ? furnishingsBank : null;
+		FurnishingsCard.View view = new FurnishingsCard.View(owned, saved, bank,
+			bank == null ? null : BankNames.displayName(bank, progress.banks.get(bank)),
+			Furnishings.lookAt(saved, owned, bank));
+		List<PetsCard.Pet> pets = new ArrayList<>();
+		for (CollectionLog.Drop drop : CollectionLog.DROPS)
+		{
+			if (drop.pet)
+			{
+				CollectionLog.Obtained got = progress.collection.get(drop.key);
+				pets.add(new PetsCard.Pet(drop.key, drop.name, drop.icon, drop.gold ? Unlocks.GOLD_TINT : 0, drop.rate,
+					got == null ? 0 : got.count, CollectionLog.petOut(progress, drop.key)));
+			}
+		}
+		BankStandingPanel shown = panel;
+		SwingUtilities.invokeLater(() ->
+		{
+			shown.showFurnishings(view);
+			shown.showPets(pets);
+		});
+	}
+
+	/** A change to your furnishings, from the side panel. Called on the Swing thread. */
+	void furnish(java.util.function.Consumer<Furnishings.Saved> change)
+	{
+		clientThread.invoke(() ->
+		{
+			if (progress == null)
+			{
+				return;
+			}
+			change.accept(progress.furnishings());
+			progress.furnishings().tidy();
+			dirty = true;
+			save();
+			refreshFurnishings();
+		});
 	}
 
 	/** Writes progress if anything changed since the last save. */
@@ -1701,6 +1809,63 @@ public class BankStandingPlugin extends Plugin
 			{
 				obtain(drop);
 			}
+		});
+	}
+
+	/**
+	 * Marks a drop the dev tools gave: its first roll count is set to this, so "Take them back"
+	 * removes only those, never one that really dropped.
+	 */
+	private static final long DEV_GIVEN = -1;
+	private static final String[] FURNISHING_DROPS = Furnishings.DROPS;
+
+	/** Gives the four drops that unlock furnishings, for testing them. */
+	void devGiveFurnishings()
+	{
+		clientThread.invoke(this::giveFurnishings);
+	}
+
+	private void giveFurnishings()
+	{
+		if (progress == null)
+		{
+			return;
+		}
+		for (String key : FURNISHING_DROPS)
+		{
+			CollectionLog.Drop drop = CollectionLog.find(key);
+			if (!progress.collection.containsKey(key) && CollectionLog.collect(progress, drop, System.currentTimeMillis()))
+			{
+				progress.collection.get(key).firstRolls = DEV_GIVEN;
+				chat("Dev: gave " + drop.name + ", which unlocks " + drop.unlocks + ".");
+			}
+		}
+		dirty = true;
+		save();
+		refreshPanel();
+	}
+
+	/** Takes back the furnishing drops the dev tools gave, leaving any that really dropped. */
+	void devTakeFurnishings()
+	{
+		clientThread.invoke(() ->
+		{
+			if (progress == null)
+			{
+				return;
+			}
+			for (String key : FURNISHING_DROPS)
+			{
+				CollectionLog.Obtained obtained = progress.collection.get(key);
+				if (obtained != null && obtained.firstRolls == DEV_GIVEN)
+				{
+					progress.collection.remove(key);
+				}
+			}
+			chat("Dev: took back the furnishing drops the dev tools gave.");
+			dirty = true;
+			save();
+			refreshPanel();
 		});
 	}
 
@@ -1880,11 +2045,15 @@ public class BankStandingPlugin extends Plugin
 
 	private void applyDevOverrides()
 	{
-		if (devOverridesApplied || (!dev.resetProgress && dev.setXp == null))
+		if (devOverridesApplied || (!dev.resetProgress && dev.setXp == null && !dev.giveFurnishings))
 		{
 			return;
 		}
 		devOverridesApplied = true;
+		if (dev.giveFurnishings)
+		{
+			giveFurnishings();
+		}
 		if (dev.resetProgress)
 		{
 			progress = new Progress();
