@@ -78,15 +78,25 @@ public final class Unlocks
 	{
 		NONE(0, ""),
 		STOOL(60, "A stool to sit on"),
-		THRONE(MAX, "A gilded throne");
+		THRONE(MAX, "A gilded throne"),
+		/** From the Bank crystal drop, once you can sit; not in the skill guide. */
+		CRYSTAL(60, "A crystal throne", true);
 
 		public final int level;
 		public final String text;
+		/** Unlocked by a collection log drop as well as the level. */
+		public final boolean drop;
 
 		Seat(int level, String text)
 		{
+			this(level, text, false);
+		}
+
+		Seat(int level, String text, boolean drop)
+		{
 			this.level = level;
 			this.text = text;
+			this.drop = drop;
 		}
 	}
 
@@ -322,7 +332,7 @@ public final class Unlocks
 			}
 			for (Seat seat : Seat.values())
 			{
-				if (seat != Seat.NONE && seat.level == level)
+				if (seat != Seat.NONE && !seat.drop && seat.level == level)
 				{
 					all.add(new Unlock(level, seat.text, Category.COMFORT,
 						seat == Seat.THRONE ? THRONE_ICON : STOOL_ICON, -1, false));

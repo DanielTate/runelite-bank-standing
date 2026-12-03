@@ -159,10 +159,12 @@ public final class ChatCommands
 				return today(f.now);
 			case "wasted":
 				return wasted(p);
+			case "setup":
+				return setup(p, f.hereKey);
 			case "title":
 				return one(Unlocks.title(p.level()) + " (level " + p.level() + ")");
 			case "help":
-				return one("!bs, then: here, a bank's name, fav, regulars, banks, log, pet, secrets, session, streak, title, today, wasted");
+				return one("!bs, then: here, a bank's name, fav, regulars, banks, log, pet, secrets, session, setup, streak, title, today, wasted");
 			default:
 				String key = findBank(p, rest);
 				return key == null ? new ArrayList<>() : bank(p, key);
@@ -290,6 +292,65 @@ public final class ChatCommands
 		answers.add("Pets: " + String.join(", ", lines) + hunting);
 		answers.add("Pets: " + String.join(", ", names) + hunting);
 		answers.add("Pets: " + names.size() + hunting);
+		return answers;
+	}
+
+	/**
+	 * Your furnishings as they'd be laid out here: the rug with its colour and trim, the seat
+	 * and extras, then which of the drops that unlock them you have. Then shorter, for chat.
+	 */
+	private static List<String> setup(Progress p, String hereKey)
+	{
+		Furnishings.Owned owned = Furnishings.Owned.of(p);
+		if (owned.rugs().isEmpty() && owned.seats().isEmpty())
+		{
+			return one("Setup: nothing yet, my first rug comes at level " + Unlocks.Rug.WORN.level);
+		}
+		Furnishings.Shown shown = Furnishings.shown(p.furnishings(), owned, hereKey);
+		String rug = Furnishings.name(shown.rug);
+		List<String> details = new ArrayList<>();
+		if (shown.dye != Furnishings.NO_DYE)
+		{
+			details.add("dyed " + Furnishings.colourName(shown.dye));
+		}
+		String rugLong = details.isEmpty() ? rug : rug + " (" + String.join(", ", details) + ")";
+		String seat = shown.seat == Unlocks.Seat.NONE ? null
+			: shown.gildedSeat ? "gold " + Furnishings.name(shown.seat).toLowerCase() : Furnishings.name(shown.seat);
+		List<String> extras = new ArrayList<>();
+		if (shown.riches)
+		{
+			extras.add("riches");
+		}
+		if (shown.goldenBooth)
+		{
+			extras.add("sparkles");
+		}
+		if (shown.goldenBankers)
+		{
+			extras.add("golden bankers");
+		}
+		List<String> drops = new ArrayList<>();
+		for (String key : Furnishings.DROPS)
+		{
+			if (p.collection.containsKey(key))
+			{
+				drops.add(CollectionLog.find(key).name);
+			}
+		}
+		String full = "Setup: " + rugLong + (seat == null ? "" : ", " + seat)
+			+ (extras.isEmpty() ? "" : ", " + String.join(", ", extras));
+		String unlocks = "unlocks " + drops.size() + "/" + Furnishings.DROPS.length;
+		List<String> answers = new ArrayList<>();
+		if (!drops.isEmpty())
+		{
+			answers.add(full + "; " + unlocks + ": " + String.join(", ", drops));
+		}
+		answers.add(full + "; " + unlocks);
+		answers.add(full);
+		String plain = "Setup: " + rugLong + (seat == null ? "" : ", " + seat);
+		answers.add(plain + "; " + unlocks);
+		answers.add(plain);
+		answers.add("Setup: " + rug + (seat == null ? "" : ", " + seat));
 		return answers;
 	}
 

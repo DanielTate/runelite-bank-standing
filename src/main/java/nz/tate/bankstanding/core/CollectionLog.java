@@ -75,6 +75,10 @@ public final class CollectionLog
 		public final boolean hidden;
 		/** The banks it only drops at, or empty for anywhere. */
 		public final Set<String> banks;
+		/** The level it starts dropping at. */
+		public int fromLevel;
+		/** What it unlocks in Furnishings, as the log says it ("a colour picker for your rug"), or null. */
+		public String unlocks;
 
 		Drop(String key, String name, int icon, int rate, boolean gold, boolean pet)
 		{
@@ -115,6 +119,19 @@ public final class CollectionLog
 			this.banks = new HashSet<>(Arrays.asList(banks));
 		}
 
+		/** Only drops from this level on. */
+		Drop from(int level)
+		{
+			this.fromLevel = level;
+			return this;
+		}
+
+		Drop unlocking(String what)
+		{
+			this.unlocks = what;
+			return this;
+		}
+
 		public boolean rare()
 		{
 			return group == Group.RARE || group == Group.OUTFIT || group == Group.PET;
@@ -134,10 +151,17 @@ public final class CollectionLog
 	/** In log order within each group. About 4.4 million rolls reach 99. */
 	public static final List<Drop> DROPS = Collections.unmodifiableList(Arrays.asList(
 		new Drop("lost-bank-pin", "Lost bank PIN", 970, 50_000, false, false),
+		new Drop(Furnishings.LEDGER, "Midas ledger", 730, 100_000, true, false)
+			.unlocking("golden bankers: the bankers near you turn to gold while you stand"),
 		new Drop("bankers-quill", "Banker's quill", 21260, 250_000, false, false),
+		new Drop(Furnishings.DYE, "Bank dye", 1773, 250_000, false, false)
+			.unlocking("a colour picker for your rug, and Auto, which matches the rug to the bank"),
+		new Drop(Furnishings.CRYSTAL, "Bank crystal", 23962, 250_000, false, false).from(Unlocks.Seat.CRYSTAL.level)
+			.unlocking("the Crystal throne"),
 		new Drop("forgotten-note", "Forgotten note", 28767, 1_000_000, false, false),
-		new Drop("gold-leaf", "Gold leaf", 8784, 2_500_000, false, false),
-		new Drop("golden-booth-key", "Golden booth key", 989, 5_000_000, true, false),
+		new Drop(Furnishings.GOLD_LEAF, "Gold leaf", 8784, 2_500_000, false, false).unlocking("gold leaf to gild your stool or crystal throne"),
+		new Drop(Furnishings.BOOTH_KEY, "Golden booth key", 989, 5_000_000, true, false)
+			.unlocking("a golden sparkle over your head while you stand"),
 		new Drop(BANDAGES, "Bandages", 4049, NEVER, false, Group.RARE, null, true),
 		new Drop("bankers-hat", "Banker's hat", 12432, 150_000, false, Group.OUTFIT, null),
 		new Drop("bankers-waistcoat", "Banker's waistcoat", 24798, 200_000, false, Group.OUTFIT, null),
@@ -159,9 +183,9 @@ public final class CollectionLog
 		new Drop("party-balloon", "Party balloon", 9937, SEASONAL_RATE, false, Group.SEASONAL, Holiday.BIRTHDAY),
 		new Drop("singed-note", "Singed note", 20718, SEASONAL_RATE, false, Group.SEASONAL,
 			Holiday.FALADOR_MASSACRE),
-		new Drop(BUTTERFLY, "Gold butterfly", 9970, 650_000, true, true),
-		new Drop(MONEYBAG, "Pet moneybag", 22533, 1_000_000, false, true),
-		new Drop(RAT, "Bank rat", 28801, 1_300_000, false, true)
+		new Drop(BUTTERFLY, "Gold butterfly", 9970, 520_000, true, true),
+		new Drop(MONEYBAG, "Pet moneybag", 22533, 800_000, false, true),
+		new Drop(RAT, "Bank rat", 28801, 1_040_000, false, true)
 	));
 
 	/** Rarest first, which is the order drops are rolled in. Hidden drops are left out. */
@@ -197,13 +221,14 @@ public final class CollectionLog
 
 	/**
 	 * Rolls for a drop alongside one XP roll; the rarest is checked first and at most one
-	 * drops. Seasonal drops only roll on their holiday, and a bank's own junk only at that bank.
+	 * drops. Seasonal drops only roll on their holiday, a bank's own junk only at that bank,
+	 * and some drops only from a level.
 	 */
-	public static Drop roll(Random random, LocalDate today, String bankKey)
+	public static Drop roll(Random random, LocalDate today, String bankKey, int level)
 	{
 		for (Drop drop : BY_RARITY)
 		{
-			if ((drop.holiday == null || drop.holiday.isOn(today))
+			if (level >= drop.fromLevel && (drop.holiday == null || drop.holiday.isOn(today))
 				&& (drop.banks.isEmpty() || drop.banks.contains(bankKey)) && random.nextInt(drop.rate) == 0)
 			{
 				return drop;

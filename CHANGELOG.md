@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.11
+
+- **Furnishings**: a new side panel card for what's laid out while you stand. Pick any rug or
+  seat you've unlocked, not just your best: a red carpet at 99, or the stool instead of the
+  throne. A preview at the top shows what's out.
+- **Saved looks**: keep three looks, each with its own rug, colour, seat and extras, rename
+  them, and switch between them with one click. Pin a look to the bank you're standing at and
+  it comes out by itself whenever you stand there.
+- **New drops that unlock things**, all in the collection log, each telling you what it
+  unlocks when it drops:
+  - **Bank dye**: dye your rug any colour, and unlock **Auto**, a look that matches the rug to
+    the bank: sand in the desert, crystal in Prifddinas, lava in TzHaar, and more.
+  - **Bank crystal** (from level 60): the Construction crystal throne to sit on.
+  - **Midas ledger**: the bankers near you turn to gold while you stand.
+- **Old drops that unlock things now**:
+  - **Gold leaf**: gilds your stool or crystal throne.
+  - **Golden booth key**: a golden sparkle over your head while you stand.
+- The coins and gold bars at 99 can now go on any rug, or be switched off.
+- The gold carpet's trim now matches the other rugs.
+- **Pets**: a new side panel card shows your pets. Ones you haven't found are a shadow; click
+  one you have to bring it out (in colour) or put it away (in grey).
+- **Fold away cards**: click any side panel card's heading to fold it down, and again to open
+  it. The panel remembers, and **Copy as image** leaves folded cards out.
+- `!bs setup` shares your rug, seat and extras, and how many of the five unlocking drops you
+  have.
+
 ## 1.10
 
 - **Bank of the day**: each day one bank gives 25% more XP, on top of your other bonuses.

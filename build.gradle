@@ -51,6 +51,9 @@ tasks.register('run', JavaExec) {
 	if (findProperty('resetProgress') != null) {
 		jvmArgs "-Dbankstanding.resetProgress=true"
 	}
+	if (findProperty('giveFurnishings') != null) {
+		jvmArgs "-Dbankstanding.giveFurnishings=true"
+	}
 	if (findProperty('setXp')) {
 		jvmArgs "-Dbankstanding.setXp=${findProperty('setXp')}"
 	}

@@ -58,7 +58,7 @@ public class CollectionLogTest
 				return 0;
 			}
 		};
-		CollectionLog.Drop rarest = CollectionLog.roll(everyRollHits, LocalDate.of(2026, 8, 1), "ge");
+		CollectionLog.Drop rarest = CollectionLog.roll(everyRollHits, LocalDate.of(2026, 8, 1), "ge", 99);
 		assertFalse(rarest.hidden);
 		assertTrue(CollectionLog.find(CollectionLog.BANDAGES).hidden);
 	}
@@ -72,7 +72,7 @@ public class CollectionLogTest
 		int junk = 0;
 		for (int i = 0; i < 1_000_000; i++)
 		{
-			CollectionLog.Drop drop = CollectionLog.roll(random, ordinaryDay, "ge");
+			CollectionLog.Drop drop = CollectionLog.roll(random, ordinaryDay, "ge", 99);
 			if (drop == null)
 			{
 				continue;
@@ -99,7 +99,7 @@ public class CollectionLogTest
 		boolean cobweb = false;
 		for (int i = 0; i < 200_000; i++)
 		{
-			CollectionLog.Drop drop = CollectionLog.roll(random, LocalDate.of(2026, 10, 31), "ge");
+			CollectionLog.Drop drop = CollectionLog.roll(random, LocalDate.of(2026, 10, 31), "ge", 99);
 			cobweb |= drop != null && drop.key.equals("cobweb");
 			assertTrue(drop == null || drop.holiday == null || drop.holiday == Holiday.HALLOWEEN);
 		}
@@ -113,13 +113,13 @@ public class CollectionLogTest
 		boolean archiveJunk = false;
 		for (int i = 0; i < 200_000; i++)
 		{
-			CollectionLog.Drop drop = CollectionLog.roll(random, LocalDate.of(2026, 8, 1), "fractured-archive-east");
+			CollectionLog.Drop drop = CollectionLog.roll(random, LocalDate.of(2026, 8, 1), "fractured-archive-east", 99);
 			archiveJunk |= drop != null && drop.group == CollectionLog.Group.ARCHIVE;
 		}
 		assertTrue(archiveJunk);
 		for (int i = 0; i < 200_000; i++)
 		{
-			CollectionLog.Drop drop = CollectionLog.roll(random, LocalDate.of(2026, 8, 1), "ge");
+			CollectionLog.Drop drop = CollectionLog.roll(random, LocalDate.of(2026, 8, 1), "ge", 99);
 			assertTrue(drop == null || drop.group != CollectionLog.Group.ARCHIVE);
 		}
 	}
