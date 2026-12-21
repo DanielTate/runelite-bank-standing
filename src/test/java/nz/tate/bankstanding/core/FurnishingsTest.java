@@ -67,6 +67,17 @@ public class FurnishingsTest
 	}
 
 	@Test
+	public void theSideTableComesAt65AndCanBePutAway()
+	{
+		assertFalse(shown(at(64), "ge").table);
+		Progress p = at(65);
+		assertTrue(shown(p, "ge").table);
+		p.furnishings().look(0).table = false;
+		assertFalse(shown(p, "ge").table);
+		assertFalse(p.furnishings().look(0).copy().table);
+	}
+
+	@Test
 	public void anUnlockedRugOrSeatCanBePicked()
 	{
 		Progress p = at(99);

@@ -64,6 +64,43 @@ public class CollectionLogTest
 	}
 
 	@Test
+	public void petLuckRollsForTheFirstHourEachDayUntilAPetDrops()
+	{
+		int[] calls = {0};
+		boolean[] hit = {false};
+		Random counting = new Random()
+		{
+			@Override
+			public int nextInt(int bound)
+			{
+				calls[0]++;
+				return hit[0] ? 0 : 1;
+			}
+		};
+		LocalDate day = LocalDate.of(2026, 8, 1);
+		Progress p = new Progress();
+		p.xp = Experience.xpForLevel(64);
+		assertEquals(null, CollectionLog.petLuck(p, counting, day));
+		assertEquals("nothing before 65", 0, calls[0]);
+
+		p.xp = Experience.xpForLevel(65);
+		for (int i = 0; i < 1_500; i++)
+		{
+			CollectionLog.petLuck(p, counting, day);
+		}
+		assertEquals("an hour at one roll every 3.6 seconds", 1_000, CollectionLog.PET_LUCK_ROLLS);
+		assertEquals(3 * 1_000, calls[0]);
+
+		hit[0] = true;
+		assertEquals(null, CollectionLog.petLuck(p, counting, day));
+		CollectionLog.Drop pet = CollectionLog.petLuck(p, counting, day.plusDays(1));
+		assertTrue(pet.pet);
+		CollectionLog.collect(p, pet, 1);
+		p.hiddenPets.add(pet.key);
+		assertEquals("a pet put away still counts", null, CollectionLog.petLuck(p, counting, day.plusDays(1)));
+	}
+
+	@Test
 	public void rareDropsAreRareAndJunkIsCommon()
 	{
 		Random random = new Random(1);

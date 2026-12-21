@@ -192,6 +192,8 @@ class TeaDelivery extends Overlay
 	private String handOverLine;
 	private long speechUntil;
 	private Runnable onServed;
+	/** A tile beside you, as {dx, dy}, the banker walks round because the side table is on it; or null. */
+	private int[] tableTile;
 
 	@Inject
 	TeaDelivery(Client client)
@@ -199,6 +201,11 @@ class TeaDelivery extends Overlay
 		this.client = client;
 		setPosition(OverlayPosition.DYNAMIC);
 		setLayer(OverlayLayer.ABOVE_SCENE);
+	}
+
+	void avoid(int[] tableTile)
+	{
+		this.tableTile = tableTile;
 	}
 
 	boolean isBusy()
@@ -380,6 +387,10 @@ class TeaDelivery extends Overlay
 			{
 				int nx = at[0] + moves[m][0];
 				int ny = at[1] + moves[m][1];
+				if (tableTile != null && nx == sx + tableTile[0] && ny == sy + tableTile[1])
+				{
+					continue;
+				}
 				if (nx < 1 || ny < 1 || nx >= size - 1 || ny >= size - 1 || distance[nx][ny] != -1
 					|| !canStep(flags, at[0], at[1], moves[m][0], moves[m][1]))
 				{
@@ -433,7 +444,7 @@ class TeaDelivery extends Overlay
 	}
 
 	/** Whether one step from (x, y) in direction (dx, dy) is open. Diagonals need both sides open too. */
-	private static boolean canStep(int[][] flags, int x, int y, int dx, int dy)
+	static boolean canStep(int[][] flags, int x, int y, int dx, int dy)
 	{
 		if (dx != 0 && dy != 0)
 		{

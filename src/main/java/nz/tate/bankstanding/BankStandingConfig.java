@@ -124,7 +124,7 @@ public interface BankStandingConfig extends Config
 	@ConfigItem(
 		keyName = "bankerChat",
 		name = "Bankers talk",
-		description = "From level 30, nearby bankers say something now and then while you bank stand."
+		description = "From level 30, nearby bankers say something now and then while you bank stand. From level 95, they also salute you when you start."
 	)
 	default boolean bankerChat()
 	{

@@ -25,6 +25,7 @@
 package nz.tate.bankstanding;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -36,6 +37,7 @@ import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.AnimationController;
 import net.runelite.api.Client;
+import net.runelite.api.CollisionData;
 import net.runelite.api.ItemComposition;
 import net.runelite.api.JagexColor;
 import net.runelite.api.ModelData;
@@ -97,12 +99,29 @@ class StandCosmetics
 	private static final int GOLD_BAR = 2357;
 	private static final int RICHES_SCALE = 192;
 
+	/** The side table: a small round mahogany one, narrowed so it fits beside you. */
+	private static final int TABLE_MODEL = 30926;
+	private static final int TABLE_WIDTH_SCALE = 80;
+	/** How far the table stands from you each way, in local units: pulled in from the corner tile's middle. */
+	private static final int TABLE_REACH = 92;
+	private static final int CUP_SCALE = 64;
+
 	private static final int[] FIDGETS = {AnimationID.EMOTE_THINK, AnimationID.EMOTE_SHRUG, AnimationID.EMOTE_YAWN};
 	private static final int CAPE_EMOTE = AnimationID.MAX_CAPE_PLAYER_ANIM;
 	private static final int CAPE_EMOTE_SPOTANIM = 1286;
 	private static final int CAPE_EMOTE_KEY = 0x42414E50;
 	/** Ticks an animation we played is ignored by the emote bonuses. */
 	private static final int OWN_ANIMATION_TICKS = 8;
+
+	private static final int SALUTE = AnimationID.EMOTE_BOW;
+	/**
+	 * How bankers with a human skeleton idle. Only they can bow: a human animation pulls the
+	 * dwarf, gnome, TzHaar and other bankers out of shape, so those just say their line.
+	 */
+	private static final Set<Integer> HUMAN_IDLES = Set.of(AnimationID.HUMAN_READY, 4424, 8764, 11092, 15055);
+	private static final String[] SALUTE_LINES = {
+		"Banker on the floor!", "Welcome back!", "An honour, as always.", "Look sharp, everyone!",
+	};
 
 	private static final String[] BANKER_LINES = {
 		"Back again?", "Nice day for it.", "Your usual spot is free.", "Still here?",
@@ -156,6 +175,12 @@ class StandCosmetics
 	private final Map<Integer, ModelData> goldModels = new HashMap<>();
 	private RuneLiteObject seatObject;
 	private final List<RuneLiteObject> riches = new ArrayList<>();
+	private RuneLiteObject table;
+	private RuneLiteObject tableCup;
+	/** The corner tile the table is on, as {dx, dy} from you; null for no table. */
+	private int[] tableTile;
+	private boolean tableOn;
+	private int tableHeight;
 	private final TeaDelivery teaDelivery;
 	private final Pets pets;
 	/** Whether tea has come this stand: one cup a stand. */
@@ -197,7 +222,13 @@ class StandCosmetics
 
 		Furnishings.Shown rug = config.showRug() && furnishings.rug != Unlocks.Rug.NONE ? furnishings : null;
 		Unlocks.Seat seat = config.showSeat() ? furnishings.seat : Unlocks.Seat.NONE;
-		if (started || (rug == null ? rugShown != null : !rug.sameRug(rugShown)))
+		boolean tableChanged = started || furnishings.table != tableOn;
+		if (tableChanged)
+		{
+			placeTable(player, furnishings.table);
+		}
+		// The coins on the rug make way for the table.
+		if (tableChanged || (rug == null ? rugShown != null : !rug.sameRug(rugShown)))
 		{
 			placeRug(player, rug);
 		}
@@ -218,6 +249,11 @@ class StandCosmetics
 		{
 			nextFidgetTick = now + 20 + random.nextInt(40);
 			nextBankerTick = now + 3 + random.nextInt(5);
+			if (config.bankerChat() && Unlocks.salute(level))
+			{
+				salute(player, level, SALUTE);
+				nextBankerTick = now + 15 + random.nextInt(15);
+			}
 		}
 		if (config.fidgets() && Unlocks.fidgets(level) && now >= nextFidgetTick)
 		{
@@ -241,6 +277,7 @@ class StandCosmetics
 		wasStanding = false;
 		removeRug();
 		rugShown = null;
+		placeTable(null, false);
 		placeSparkle(null, false);
 		gildBankers(null, false);
 		if (seatObject != null)
@@ -434,13 +471,120 @@ class StandCosmetics
 		sparkle = object;
 	}
 
+	/** Stands the side table on a free corner beside you; false takes it away, with any cup on it. */
+	private void placeTable(Player player, boolean on)
+	{
+		if (table != null)
+		{
+			table.setActive(false);
+			table = null;
+		}
+		if (tableCup != null)
+		{
+			tableCup.setActive(false);
+			tableCup = null;
+		}
+		tableOn = on;
+		tableTile = null;
+		ModelData data = player == null || !on ? null : client.loadModelData(TABLE_MODEL);
+		int[] corner = data == null ? null : freeCorner(player);
+		if (corner != null)
+		{
+			ModelData model = data.cloneVertices().scale(TABLE_WIDTH_SCALE, 128, TABLE_WIDTH_SCALE);
+			tableHeight = Math.round(-top(model));
+			tableTile = corner;
+			table = onTable(player, model, 0);
+		}
+		teaDelivery.avoid(tableTile);
+		pets.avoid(tableTile);
+	}
+
+	/** Your tea, left on the side table until the stand ends. */
+	private void putCupOnTable(Player player)
+	{
+		if (table == null || tableCup != null)
+		{
+			return;
+		}
+		ModelData cup = itemModel(client, Unlocks.CUP_OF_TEA);
+		if (cup != null)
+		{
+			tableCup = onTable(player, cup.scale(CUP_SCALE, CUP_SCALE, CUP_SCALE), tableHeight);
+		}
+	}
+
+	private RuneLiteObject onTable(Player player, ModelData model, int height)
+	{
+		LocalPoint you = LocalPoint.fromWorld(player.getWorldView(), player.getWorldLocation());
+		if (you == null)
+		{
+			return null;
+		}
+		RuneLiteObject object = client.createRuneLiteObject();
+		object.setModel(model.light());
+		object.setLocation(new LocalPoint(you.getX() + tableTile[0] * TABLE_REACH, you.getY() + tableTile[1] * TABLE_REACH,
+			player.getWorldView()), player.getWorldLocation().getPlane());
+		object.setZ(object.getZ() - height);
+		object.setActive(true);
+		return object;
+	}
+
+	/** The model's highest point; up is negative. */
+	private static float top(ModelData model)
+	{
+		float top = 0;
+		float[] ys = model.getVerticesY();
+		for (int i = 0; i < model.getVerticesCount(); i++)
+		{
+			top = Math.min(top, ys[i]);
+		}
+		return top;
+	}
+
+	/**
+	 * The corner tile for the table, as {dx, dy}: in front of you on the right, then the left,
+	 * then behind, skipping corners with a wall or something else in the way. Null if none is
+	 * free. The four sides belong to the pets and the gold bars.
+	 */
+	private static int[] freeCorner(Player player)
+	{
+		WorldView view = player.getWorldView();
+		LocalPoint you = LocalPoint.fromWorld(view, player.getWorldLocation());
+		CollisionData[] maps = view.getCollisionMaps();
+		if (you == null || maps == null || maps[view.getPlane()] == null)
+		{
+			return null;
+		}
+		int[][] flags = maps[view.getPlane()].getFlags();
+		// Facing 0 is south, 512 west, 1024 north, 1536 east.
+		int[][] ways = {{0, -1}, {-1, 0}, {0, 1}, {1, 0}};
+		int[] ahead = ways[(player.getOrientation() + 256 & 2047) / 512];
+		int[] right = {ahead[1], -ahead[0]};
+		for (int[] pick : new int[][]{{1, 1}, {1, -1}, {-1, 1}, {-1, -1}})
+		{
+			int dx = ahead[0] * pick[0] + right[0] * pick[1];
+			int dy = ahead[1] * pick[0] + right[1] * pick[1];
+			int x = you.getSceneX();
+			int y = you.getSceneY();
+			if (x + dx >= 0 && y + dy >= 0 && x + dx < flags.length && y + dy < flags[0].length
+				&& TeaDelivery.canStep(flags, x, y, dx, dy))
+			{
+				return new int[]{dx, dy};
+			}
+		}
+		return null;
+	}
+
 	/** Coin piles on the gold carpet's corners and gold bars front and back: you've made it. */
 	private void placeRiches(Player player)
 	{
 		int[][] corners = {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
 		for (int[] corner : corners)
 		{
-			addRiches(player, COIN_PILE, corner[0], corner[1]);
+			if (!Arrays.equals(corner, tableTile))
+			{
+				addRiches(player, COIN_PILE, corner[0], corner[1]);
+			}
 		}
 		addRiches(player, GOLD_BAR, 0, -1);
 		addRiches(player, GOLD_BAR, 0, 1);
@@ -593,13 +737,7 @@ class StandCosmetics
 				}
 				gold = client.createRuneLiteObject();
 				gold.setModel(model.light(64, 850, -30, -50, -30));
-				int idle = npc.getIdlePoseAnimation();
-				if (idle != -1)
-				{
-					AnimationController controller = new AnimationController(client, client.loadAnimation(idle));
-					controller.setOnFinished(AnimationController::loop);
-					gold.setAnimationController(controller);
-				}
+				idle(gold, npc);
 				gold.setActive(true);
 				goldBankers.put(npc, gold);
 			}
@@ -609,6 +747,88 @@ class StandCosmetics
 				gold.setLocation(at, npc.getWorldLocation().getPlane());
 			}
 			gold.setOrientation(npc.getCurrentOrientation());
+		}
+	}
+
+	/** Loops the gold copy through the banker's own idle animation. */
+	private void idle(RuneLiteObject gold, NPC npc)
+	{
+		int idle = npc.getIdlePoseAnimation();
+		if (idle != -1)
+		{
+			AnimationController controller = new AnimationController(client, client.loadAnimation(idle));
+			controller.setOnFinished(AnimationController::loop);
+			gold.setAnimationController(controller);
+		}
+	}
+
+	/** Every banker in talking distance bows, and one of them says something. */
+	private void salute(Player player, int level, int animation)
+	{
+		List<NPC> bankers = bankersWithin(player, BANKER_TILES);
+		for (NPC banker : bankers)
+		{
+			if (!HUMAN_IDLES.contains(banker.getIdlePoseAnimation()))
+			{
+				continue;
+			}
+			RuneLiteObject gold = goldBankers.get(banker);
+			if (gold != null)
+			{
+				AnimationController controller = new AnimationController(client, client.loadAnimation(animation));
+				controller.setOnFinished(done -> idle(gold, banker));
+				gold.setAnimationController(controller);
+			}
+			else
+			{
+				banker.setAnimation(animation);
+				banker.setAnimationFrame(0);
+			}
+		}
+		if (!bankers.isEmpty())
+		{
+			String[] lines = level >= Unlocks.MAX ? MASTER_LINES : SALUTE_LINES;
+			NPC speaker = bankers.get(random.nextInt(bankers.size()));
+			speaker.setOverheadText(lines[random.nextInt(lines.length)]);
+			speaker.setOverheadCycle(150);
+		}
+	}
+
+	private List<NPC> bankersWithin(Player player, int tiles)
+	{
+		WorldPoint here = player.getWorldLocation();
+		List<NPC> bankers = new ArrayList<>();
+		for (NPC npc : client.getTopLevelWorldView().npcs())
+		{
+			NPCComposition composition = npc.getTransformedComposition();
+			if (composition != null && hasBankAction(composition.getActions())
+				&& npc.getWorldLocation().distanceTo2D(here) <= tiles)
+			{
+				bankers.add(npc);
+			}
+		}
+		return bankers;
+	}
+
+	/** Has the bankers salute with this animation now, for the dev panel. */
+	void devSalute(int animation)
+	{
+		Player player = client.getLocalPlayer();
+		if (player != null)
+		{
+			salute(player, Unlocks.SALUTE, animation);
+		}
+	}
+
+	/** Plays a fidget now, for the dev panel: an animation, or 0 for a sip that suits your seat. */
+	void devFidget(int animation)
+	{
+		Player player = client.getLocalPlayer();
+		if (player != null)
+		{
+			play(player, animation != 0 ? animation
+				: seatShown == Unlocks.Seat.THRONE ? AnimationID.CHAIR_EAT_THRONE_4
+				: seatShown == Unlocks.Seat.CRYSTAL ? AnimationID.CHAIR_EAT_THRONE_6 : AnimationID.CHAIR_EAT_STOOL_1);
 		}
 	}
 
@@ -716,19 +936,8 @@ class StandCosmetics
 
 	private void bankerSays(Player player, int level, boolean tea, String bankKey, Set<String> visited)
 	{
-		WorldPoint here = player.getWorldLocation();
 		boolean archive = Moments.atArchive(bankKey);
-		int range = archive ? ARCHIVE_BANKER_TILES : BANKER_TILES;
-		List<NPC> bankers = new ArrayList<>();
-		for (NPC npc : client.getTopLevelWorldView().npcs())
-		{
-			NPCComposition composition = npc.getTransformedComposition();
-			if (composition != null && hasBankAction(composition.getActions())
-				&& npc.getWorldLocation().distanceTo2D(here) <= range)
-			{
-				bankers.add(npc);
-			}
-		}
+		List<NPC> bankers = bankersWithin(player, archive ? ARCHIVE_BANKER_TILES : BANKER_TILES);
 		NPC banker = bankers.isEmpty() ? null : bankers.get(random.nextInt(bankers.size()));
 		if (tea && Unlocks.tea(level) && !teaServed && !teaDelivery.isBusy() && random.nextInt(3) == 0)
 		{
@@ -776,6 +985,7 @@ class StandCosmetics
 	/** You take a sip when the tea arrives, unless you're sitting, where a standing animation looks wrong. */
 	private void drinkTea(Player player)
 	{
+		putCupOnTable(player);
 		if (sitAnimation == -1 && player.getAnimation() == -1)
 		{
 			play(player, DRINK);

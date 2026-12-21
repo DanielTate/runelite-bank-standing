@@ -25,6 +25,7 @@
 package nz.tate.bankstanding;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
@@ -157,11 +158,18 @@ class Pets
 	private Pet butterfly;
 	private int plane;
 	private long lastFrame;
+	/** A tile beside you, as {dx, dy}, the moneybag skips because the side table is on it; or null. */
+	private int[] tableTile;
 
 	@Inject
 	Pets(Client client)
 	{
 		this.client = client;
+	}
+
+	void avoid(int[] tableTile)
+	{
+		this.tableTile = tableTile;
 	}
 
 	/** Called every game tick with which pets to show. */
@@ -380,6 +388,10 @@ class Pets
 			for (int i = 0; i <= RING.length; i++)
 			{
 				int[] tile = RING[(start + i) % RING.length];
+				if (Arrays.equals(tile, tableTile))
+				{
+					continue;
+				}
 				pet.route.add(new int[]{me.getX() + tile[0] * 128, me.getY() + tile[1] * 128});
 			}
 			pet.step = 1;

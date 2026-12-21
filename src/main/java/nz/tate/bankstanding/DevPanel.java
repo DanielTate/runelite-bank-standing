@@ -44,6 +44,7 @@ import javax.swing.JTextArea;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.border.EmptyBorder;
 import javax.swing.event.ChangeListener;
+import net.runelite.api.gameval.AnimationID;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
@@ -88,6 +89,21 @@ class DevPanel extends PluginPanel
 			button("Level-up fireworks", plugin::devFireworks),
 			button("99 celebration", plugin::devCelebrate),
 			button("Cape emote", plugin::capeEmote)));
+
+		body.add(heading("Seated fidgets (sit first)"));
+		body.add(buttons(
+			button("Sip, made for your seat", () -> plugin.devFidget(0)),
+			button("Slouch asleep", () -> plugin.devFidget(AnimationID.SLEPE_CHAIR_SLOUCH)),
+			button("Asleep on a stool", () -> plugin.devFidget(AnimationID.HUMAN_FOSSIL_SLEEP_STOOL)),
+			button("Tea, sitting on the ground", () -> plugin.devFidget(AnimationID.FORESTRY_SITTING_TEA)),
+			button("Read a book (standing)", () -> plugin.devFidget(AnimationID.HUMAN_READBOOK)),
+			button("Stop", () -> plugin.devFidget(-1))));
+
+		body.add(heading("Banker salute"));
+		body.add(buttons(
+			button("Bow (in use)", () -> plugin.devSalute(AnimationID.EMOTE_BOW)),
+			button("Fremennik salute", () -> plugin.devSalute(AnimationID.EMOTE_FREMMENIK_SALUTE)),
+			button("Varlamore salute", () -> plugin.devSalute(AnimationID.EMOTE_VARLAMORE_SALUTE))));
 
 		body.add(heading("Tea delivery"));
 		JComboBox<String> teaBanker = new JComboBox<>();

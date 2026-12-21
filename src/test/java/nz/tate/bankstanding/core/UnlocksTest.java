@@ -62,7 +62,9 @@ public class UnlocksTest
 		assertEquals(15, Unlocks.nextUnlockLevel(10));
 		assertEquals(85, Unlocks.nextUnlockLevel(80));
 		assertEquals(90, Unlocks.nextUnlockLevel(85));
-		assertEquals(99, Unlocks.nextUnlockLevel(90));
+		assertEquals(65, Unlocks.nextUnlockLevel(60));
+		assertEquals(95, Unlocks.nextUnlockLevel(90));
+		assertEquals(99, Unlocks.nextUnlockLevel(95));
 		assertEquals(-1, Unlocks.nextUnlockLevel(99));
 	}
 
