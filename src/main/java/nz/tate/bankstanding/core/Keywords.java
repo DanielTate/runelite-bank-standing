@@ -597,7 +597,11 @@ public final class Keywords
 		phrase("b7d0d626d7ab33f7afe1f0fdd1905b93fe40445e7e2d647863dc87e5c2b1f0f6", null, ARCHIVE_WEST),
 		phrase("d57b48efebc5fed1d6c99660364cdb89b6582c6fee91261c7737a90c170977cd", null, ARCHIVE_WEST),
 		phrase("3485882c7840fe29e5367b6e4ff0c1a1c69909309e5f6716ea00e02a57df03e5", null, ARCHIVE_EAST),
-		phrase("b7de3735d36cb2feeb83e69671653e4ed436b790c1becc5acc07e71d53709568", null, ARCHIVE_EAST)
+		phrase("b7de3735d36cb2feeb83e69671653e4ed436b790c1becc5acc07e71d53709568", null, ARCHIVE_EAST),
+		// 1.12
+		phrase("813252d442f9c48e60f682031f06fd2a717021ca0da123e1972f2ae9d7ed5d90", null, "prifddinas-north", "prifddinas-south"),
+		phrase("07dae0c2057345df0d82c0ca982af1e9bc067c245ab48d2958e9a6f3a34ce6cf", null, "prifddinas-north", "prifddinas-south"),
+		phrase("a0f26af954221e791e4eb3fe89c7bdbf88a03f7fcf929c22d4865328e8864f3e", null, "prifddinas-north", "prifddinas-south")
 	));
 
 	private final List<Phrase> phrases;

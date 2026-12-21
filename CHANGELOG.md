@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.12
+
+- **Side table** (level 65): a small table stands beside you while you bank stand, and your
+  tea stays on it once a banker has brought it. Switch it off for each look in Furnishings.
+- **Pet luck** (level 65): until you get your first pet, your first hour of bank standing each
+  day rolls for pets twice.
+- **Bankers salute you** (level 95): the bankers near you bow when you start a stand.
+- A few more secret phrases to find.
+
 ## 1.11
 
 - **Furnishings**: a new side panel card for what's laid out while you stand. Pick any rug or

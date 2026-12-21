@@ -215,6 +215,9 @@ public final class CollectionLog
 		public long firstRolls;
 	}
 
+	/** Pet luck covers the first hour of XP rolls each day. */
+	static final int PET_LUCK_ROLLS = 60 * 60 * 10 / (6 * XpRoller.ROLL_INTERVAL_TICKS);
+
 	private CollectionLog()
 	{
 	}
@@ -235,6 +238,51 @@ public final class CollectionLog
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Pet luck, from level 65: until your first pet, each XP roll in the first hour of a day
+	 * rolls for the pets once more. Call alongside {@link #roll}, after collecting what it
+	 * gave; returns the pet, or null.
+	 */
+	public static Drop petLuck(Progress progress, Random random, LocalDate today)
+	{
+		if (!Unlocks.petLuck(progress.level()) || hasAnyPet(progress))
+		{
+			return null;
+		}
+		String date = today.toString();
+		if (!date.equals(progress.petLuckDate))
+		{
+			progress.petLuckDate = date;
+			progress.petLuckRolls = 0;
+		}
+		if (progress.petLuckRolls >= PET_LUCK_ROLLS)
+		{
+			return null;
+		}
+		progress.petLuckRolls++;
+		for (Drop drop : BY_RARITY)
+		{
+			if (drop.pet && random.nextInt(drop.rate) == 0)
+			{
+				return drop;
+			}
+		}
+		return null;
+	}
+
+	/** Whether any pet has dropped, even one that's been put away. */
+	public static boolean hasAnyPet(Progress progress)
+	{
+		for (Drop drop : DROPS)
+		{
+			if (drop.pet && progress.collection.containsKey(drop.key))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public static Drop find(String key)

@@ -63,6 +63,9 @@ public final class Progress
 	public long rolls;
 	/** Pets put away from the collection log, by drop key, so they don't come out while you stand. */
 	public Set<String> hiddenPets = new TreeSet<>();
+	/** Extra pet rolls so far on {@link #petLuckDate} (an ISO date); see {@link CollectionLog#petLuck}. */
+	public String petLuckDate;
+	public int petLuckRolls;
 	/** Which rug and seat you use, your looks and where they're pinned. */
 	public Furnishings.Saved furnishings = new Furnishings.Saved();
 
@@ -225,6 +228,10 @@ public final class Progress
 		if (other.keywordDate != null && other.keywordDate.equals(keywordDate))
 		{
 			keywordCount = Math.max(keywordCount, other.keywordCount);
+		}
+		if (other.petLuckDate != null && other.petLuckDate.equals(petLuckDate))
+		{
+			petLuckRolls = Math.max(petLuckRolls, other.petLuckRolls);
 		}
 		for (Map.Entry<String, Keywords.Noted> entry : other.phraseNotes.entrySet())
 		{

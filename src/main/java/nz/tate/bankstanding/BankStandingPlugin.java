@@ -1086,6 +1086,11 @@ public class BankStandingPlugin extends Plugin
 			{
 				obtain(found);
 			}
+			CollectionLog.Drop luckyPet = CollectionLog.petLuck(progress, collectionRandom, today());
+			if (luckyPet != null)
+			{
+				obtain(luckyPet);
+			}
 			for (GearSets.Tier tier : GearSets.collect(progress, bankKey, worn, inventory, System.currentTimeMillis()))
 			{
 				collected("New item: ", tier.name, tier.icon, false);
@@ -1922,6 +1927,16 @@ public class BankStandingPlugin extends Plugin
 				cosmetics.devTea(BankNames.keyFor(here.getX(), here.getY()), progress.banks.keySet(), banker);
 			}
 		});
+	}
+
+	void devSalute(int animation)
+	{
+		clientThread.invoke(() -> cosmetics.devSalute(animation));
+	}
+
+	void devFidget(int animation)
+	{
+		clientThread.invoke(() -> cosmetics.devFidget(animation));
 	}
 
 	void devTune(String banker, int[] cup)

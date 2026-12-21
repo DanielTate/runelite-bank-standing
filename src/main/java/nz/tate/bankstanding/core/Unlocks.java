@@ -30,14 +30,18 @@ import java.util.List;
 
 /**
  * Everything a level unlocks, and the skill guide that lists it. Unlocks only change Bank
- * Standing itself and how it looks to you; none of them touch the hidden bonuses.
+ * Standing itself and how it looks to you; none of them touch XP or the hidden bonuses. Pet
+ * luck is the one that touches drops.
  */
 public final class Unlocks
 {
 	public static final int MAX = Experience.MAX_LEVEL;
 	public static final int FIDGETS = 25;
 	public static final int BANKERS = 30;
+	public static final int TABLE = 65;
+	public static final int PET_LUCK = 65;
 	public static final int TEA = 85;
+	public static final int SALUTE = 95;
 	/** The longest timed peek: five minutes with the bank open, from level 85. */
 	public static final int PEEK_TICKS = 500;
 	/** At 99 the bank can stay open as long as you like, with no timer. */
@@ -152,6 +156,24 @@ public final class Unlocks
 	public static boolean tea(int level)
 	{
 		return level >= TEA;
+	}
+
+	/** Whether a side table stands beside you. */
+	public static boolean table(int level)
+	{
+		return level >= TABLE;
+	}
+
+	/** Whether the first hour each day rolls twice for your first pet. */
+	public static boolean petLuck(int level)
+	{
+		return level >= PET_LUCK;
+	}
+
+	/** Whether the bankers bow when you start a stand. */
+	public static boolean salute(int level)
+	{
+		return level >= SALUTE;
 	}
 
 	public static Rug rug(int level)
@@ -269,11 +291,15 @@ public final class Unlocks
 	private static final int RUG_ICON = 25362;
 	private static final int STOOL_ICON = 8826;
 	private static final int THRONE_ICON = 8360;
+	private static final int TABLE_ICON = 24889;
 	private static final int COINS = 995;
 	/** A porcelain cup of tea; the same cup appears beside you. */
 	public static final int CUP_OF_TEA = 4245;
 	private static final int CAPE_ICON = 23351;
+	/** The Pet moneybag's coin pouch. */
+	private static final int PET_ICON = 22533;
 	private static final int YAWN_SPRITE = 718;
+	private static final int BOW_SPRITE = 703;
 	private static final int SKILLCAPE_SPRITE = 736;
 
 	/** One line of the skill guide. */
@@ -338,6 +364,15 @@ public final class Unlocks
 						seat == Seat.THRONE ? THRONE_ICON : STOOL_ICON, -1, false));
 				}
 			}
+			if (level == TABLE)
+			{
+				all.add(new Unlock(level, "A side table", Category.COMFORT, TABLE_ICON, -1, false));
+			}
+			if (level == PET_LUCK)
+			{
+				all.add(new Unlock(level, "Pet luck: double chance of a first pet for an hour a day", Category.COMPANY,
+					PET_ICON, -1, false));
+			}
 			if (level == FIDGETS)
 			{
 				all.add(new Unlock(level, "You fidget while you wait", Category.COMPANY, -1, YAWN_SPRITE, false));
@@ -360,6 +395,10 @@ public final class Unlocks
 			if (level == TEA)
 			{
 				all.add(new Unlock(level, "Bankers bring you tea", Category.COMPANY, CUP_OF_TEA, -1, false));
+			}
+			if (level == SALUTE)
+			{
+				all.add(new Unlock(level, "Bankers salute you", Category.COMPANY, -1, BOW_SPRITE, false));
 			}
 			if (level == 1 || !title(level).equals(title(level - 1)))
 			{

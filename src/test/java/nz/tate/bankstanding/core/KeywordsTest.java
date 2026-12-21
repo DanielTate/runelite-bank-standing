@@ -170,7 +170,7 @@ public class KeywordsTest
 		{
 			assertTrue(hashes.add(phrase.hash));
 		}
-		assertEquals(407, hashes.size());
+		assertEquals(410, hashes.size());
 	}
 
 	@Test

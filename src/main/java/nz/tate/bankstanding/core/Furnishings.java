@@ -68,6 +68,8 @@ public final class Furnishings
 		/** Coins and gold bars on the rug, from 99. */
 		public boolean riches = true;
 		public boolean goldenBooth = true;
+		/** The side table, from level 65. */
+		public boolean table = true;
 		/** With the Midas ledger: the bankers near you turn to gold. */
 		public boolean goldenBankers = true;
 
@@ -89,6 +91,7 @@ public final class Furnishings
 			look.goldLeaf = goldLeaf;
 			look.riches = riches;
 			look.goldenBooth = goldenBooth;
+			look.table = table;
 			look.goldenBankers = goldenBankers;
 			return look;
 		}
@@ -245,13 +248,15 @@ public final class Furnishings
 		public final boolean riches;
 		public final boolean goldenBooth;
 		public final boolean goldenBankers;
+		public final boolean table;
 		/** Which look it came from, {@link #AUTO} included, and whether a pin chose it. */
 		public final int look;
 		public final boolean pinned;
 
 		Shown(Unlocks.Rug rug, Unlocks.Seat seat, int dye, boolean gildedSeat, boolean riches, boolean goldenBooth,
-			boolean goldenBankers, int look, boolean pinned)
+			boolean goldenBankers, boolean table, int look, boolean pinned)
 		{
+			this.table = table;
 			this.goldenBankers = goldenBankers;
 			this.rug = rug;
 			this.seat = seat;
@@ -410,7 +415,7 @@ public final class Furnishings
 		}
 		return new Shown(rug, seat, dye, owned.goldLeaf && look.goldLeaf && gildable(seat),
 			owned.level >= Unlocks.MAX && look.riches, owned.boothKey && look.goldenBooth,
-			owned.ledger && look.goldenBankers, number, pinned);
+			owned.ledger && look.goldenBankers, Unlocks.table(owned.level) && look.table, number, pinned);
 	}
 
 	/** Whether the Gold leaf can gild this seat: the gilded throne already is gold. */

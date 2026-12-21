@@ -133,7 +133,7 @@ class FurnishingsCard extends JPanel
 				Furnishings.Look look = saved.look(i);
 				s.append('|').append(look.name).append(',').append(look.rug).append(',').append(look.seat).append(',')
 					.append(look.dye).append(',').append(look.goldLeaf).append(look.riches).append(look.goldenBooth)
-					.append(look.goldenBankers);
+					.append(look.goldenBankers).append(look.table);
 			}
 			return s.toString();
 		}
@@ -277,6 +277,10 @@ class FurnishingsCard extends JPanel
 		{
 			extras.add(toggle("Gild the " + Furnishings.name(lookSeat(look, owned)).toLowerCase(), look.goldLeaf,
 				on -> furnish.accept(s -> s.look(number).goldLeaf = on)));
+		}
+		if (Unlocks.table(owned.level))
+		{
+			extras.add(toggle("Side table", look.table, on -> furnish.accept(s -> s.look(number).table = on)));
 		}
 		if (owned.level >= Unlocks.MAX)
 		{
