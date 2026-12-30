@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.1
+
+- **Side panel scroll**: a new setting. By default the side panel now opens where you left
+  it when you log in, even after restarting RuneLite. Pick **Top on login** to start at the
+  top instead.
+
 ## 1.12
 
 - **Side table** (level 65): a small table stands beside you while you bank stand, and your

@@ -206,6 +206,8 @@ public class BankStandingPlugin extends Plugin
 	private static final String CHANGELOG_SEEN = "changelogSeen";
 	/** The side panel cards folded down to their heading, by heading, comma separated. */
 	private static final String FOLDED_CARDS = "foldedCards";
+	/** How far down the side panel was scrolled, in pixels, for "Where you left it". */
+	private static final String PANEL_SCROLL_Y = "panelScrollY";
 
 	@Inject
 	private MouseManager mouseManager;
@@ -380,7 +382,8 @@ public class BankStandingPlugin extends Plugin
 			foldedCards(), folded -> configManager.setConfiguration(BankStandingConfig.GROUP, FOLDED_CARDS,
 				String.join(",", folded)),
 			guideArt::itemIcon, this::togglePet,
-			image -> imageCapture.takeScreenshot(image, "Bank Standing", "Bank Standing", true, ImageUploadStyle.CLIPBOARD));
+			image -> imageCapture.takeScreenshot(image, "Bank Standing", "Bank Standing", true, ImageUploadStyle.CLIPBOARD),
+			y -> configManager.setConfiguration(BankStandingConfig.GROUP, PANEL_SCROLL_Y, y));
 		navButton = NavigationButton.builder()
 			.tooltip("Bank Standing")
 			.icon(icons.small())
@@ -975,6 +978,10 @@ public class BankStandingPlugin extends Plugin
 			session = new Session();
 			announcedBankOfDay = null;
 			refreshPanel();
+			Integer savedScroll = configManager.getConfiguration(BankStandingConfig.GROUP, PANEL_SCROLL_Y, Integer.class);
+			int scrollTo = config.panelScroll() == BankStandingConfig.PanelScroll.TOP || savedScroll == null ? 0 : savedScroll;
+			BankStandingPanel shown = panel;
+			SwingUtilities.invokeLater(() -> shown.scrollAfterLogin(scrollTo));
 		}
 		announceBankOfDay();
 

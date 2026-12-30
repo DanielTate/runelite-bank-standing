@@ -61,6 +61,26 @@ public interface BankStandingConfig extends Config
 		}
 	}
 
+	/** Where the side panel is scrolled to when you log in. */
+	enum PanelScroll
+	{
+		KEEP("Where you left it"),
+		TOP("Top on login");
+
+		private final String label;
+
+		PanelScroll(String label)
+		{
+			this.label = label;
+		}
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
 	@ConfigItem(
 		keyName = "showSkillTile",
 		name = "Show skill tile",
@@ -239,5 +259,15 @@ public interface BankStandingConfig extends Config
 	default Color accentColour()
 	{
 		return PanelGraphs.DEFAULT_ACCENT;
+	}
+
+	@ConfigItem(
+		keyName = "panelScroll",
+		name = "Side panel scroll",
+		description = "When you log in, open the side panel where you left it, even after restarting RuneLite, or back at the top."
+	)
+	default PanelScroll panelScroll()
+	{
+		return PanelScroll.KEEP;
 	}
 }

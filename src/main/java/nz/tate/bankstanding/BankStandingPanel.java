@@ -70,7 +70,7 @@ class BankStandingPanel extends PluginPanel
 	private static final String CREDITS = "Thanks to the MERC clan, Shalli, FkXP, someusert8, Cnorthor, Zerek, Dennis and "
 		+ "Hochep, and to WyattSociety and GarlikStixx on Twitch.";
 	/** Must match runelite-plugin.properties; a test checks it does. */
-	static final String VERSION = "1.12";
+	static final String VERSION = "1.12.1";
 	static final String CHANGELOG_URL = "https://github.com/DanielTate/runelite-bank-standing/blob/main/CHANGELOG.md";
 
 	private static final Color CARD = ColorScheme.DARKER_GRAY_COLOR;
@@ -150,6 +150,9 @@ class BankStandingPanel extends PluginPanel
 	/** Each card's heading, so the picture can leave folded ones out. */
 	private final java.util.Map<JComponent, String> cardHeadings = new java.util.HashMap<>();
 	private final JPanel furnishingsCard;
+	/** Where to scroll to once the panel is on screen and filled in after logging in; -1 for none. */
+	private int pendingScroll = -1;
+	private final javax.swing.Timer scrollSaver;
 
 	/**
 	 * {@code changelogUnseen} is whether this version's changelog hasn't been opened yet;
@@ -161,10 +164,22 @@ class BankStandingPanel extends PluginPanel
 		Runnable onResetSession, Consumer<Consumer<Furnishings.Saved>> furnish, ColorPickerManager colorPicker,
 		java.util.Set<String> folded, Consumer<java.util.Set<String>> onFolded,
 		java.util.function.BiFunction<Integer, Integer, java.awt.Image> itemIcons, Consumer<String> onTogglePet,
-		Consumer<BufferedImage> onShareImage)
+		Consumer<BufferedImage> onShareImage, Consumer<Integer> onScrolled)
 	{
 		this.folded.addAll(folded);
 		this.onFolded = onFolded;
+		// Saves where you've scrolled to once you stop, but only while logged in: logged out, the
+		// panel is too short to scroll, and a restore that's still waiting would be overwritten.
+		javax.swing.JScrollBar scrollBar = getScrollPane().getVerticalScrollBar();
+		scrollSaver = new javax.swing.Timer(500, e -> onScrolled.accept(scrollBar.getValue()));
+		scrollSaver.setRepeats(false);
+		scrollBar.addAdjustmentListener(e ->
+		{
+			if (title.isVisible() && pendingScroll < 0)
+			{
+				scrollSaver.restart();
+			}
+		});
 		pets = new PetsCard(itemIcons, onTogglePet);
 		petsCount.setFont(FontManager.getRunescapeSmallFont());
 		petsCard = card("Pets", petsCount, pets, null);
@@ -449,8 +464,38 @@ class BankStandingPanel extends PluginPanel
 		showSkillTile.setSelected(shown);
 	}
 
+	/** Scrolls to {@code y} after logging in, now if the panel is open, or when it's next opened. */
+	void scrollAfterLogin(int y)
+	{
+		pendingScroll = Math.max(0, y);
+		if (isShowing())
+		{
+			scrollToPending();
+		}
+	}
+
+	@Override
+	public void onActivate()
+	{
+		// Opened from the sidebar: lay it out first, so the scroll has its full height to go to.
+		javax.swing.SwingUtilities.invokeLater(this::scrollToPending);
+	}
+
+	private void scrollToPending()
+	{
+		if (pendingScroll < 0 || !title.isVisible())
+		{
+			return;
+		}
+		getScrollPane().validate();
+		getScrollPane().getVerticalScrollBar().setValue(pendingScroll);
+		pendingScroll = -1;
+	}
+
 	void showLoggedOut()
 	{
+		scrollSaver.stop();
+		pendingScroll = -1;
 		status.setText("Log in to see your progress.");
 		status.setVisible(true);
 		title.setVisible(false);
